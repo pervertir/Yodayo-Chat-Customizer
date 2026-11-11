@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Yodayo: Remove background
 // @namespace    MOESCAPE
-// @version      1.4.3
-// @description  Right-click an image (or the chat) > Tampermonkey > Remove background: shows the cut-out as the character image
+// @version      2.0.0
+// @description  Right-click an image, video (or the chat) > Tampermonkey > Remove background: shows the cut-out as the character image. Runs in the browser, no API key needed.
 // @author       Pervertir
 // @match        https://yodayo.com/*
 // @match        https://moescape.ai/*
@@ -15,13 +15,20 @@
 // @grant        GM_deleteValue
 // @connect      imagetools.top
 // @connect      *
+// TensorFlow.js runs the cut-out model on the GPU (the site blocks WebAssembly, so onnxruntime can't be used)
+// @require      https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js
+// @require      https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-webgpu@4.22.0/dist/tf-backend-webgpu.min.js
+// @require      https://github.com/pervertir/Yodayo-Chat-Customizer/raw/refs/heads/main/JS/local_background_removal.js
 // @updateURL    https://github.com/pervertir/Yodayo-Chat-Customizer/raw/refs/heads/main/context-menu/remove-background.user.js
 // @downloadURL  https://github.com/pervertir/Yodayo-Chat-Customizer/raw/refs/heads/main/context-menu/remove-background.user.js
 // ==/UserScript==
 
-// The API key is never stored in this file. On first use the script asks for it and keeps it in
-// Tampermonkey's storage for this script (Dashboard > this script > Storage). A rejected key (401)
-// is cleared, so the next run asks again.
+// The cut-out is made in the browser by an anime segmentation model (local_background_removal.js),
+// downloaded once and then kept in the browser. Animated images and videos become an animated WebP.
+//
+// If that can't run and an ImageTools API key was saved before, the ImageTools API is used instead.
+// The API key is never stored in this file: it is kept in Tampermonkey's storage for this script
+// (Dashboard > this script > Storage). A rejected key (401) is cleared.
 //
 // Tampermonkey keeps each script's storage separate, so the Customizer and the right-click
 // "Remove background" script share the ImageTools key through page events: a script without a key
@@ -81,16 +88,6 @@
         document.dispatchEvent(new CustomEvent(API_KEY_REQUEST_EVENT));
         document.removeEventListener(API_KEY_RESPONSE_EVENT, onResponse);
         return shared;
-    }
-
-    /** @returns {string|null} */
-    function getApiKey() {
-        let key = GM_getValue(KEY_NAME, '') || requestSharedApiKey();
-        if (!key) {
-            key = (prompt('ImageTools API key (stored in Tampermonkey, only sent to imagetools.top):') || '').trim();
-        }
-        if (key && key !== GM_getValue(KEY_NAME, '')) GM_setValue(KEY_NAME, key);
-        return key || null;
     }
 
     /**
@@ -159,7 +156,7 @@
     }
 
     /**
-     * Loads an image URL, data: URL or blob: URL as a Blob with an image/* type (the API rejects anything else).
+     * Loads an image or video URL, data: URL or blob: URL as a Blob with an image/* or video/* type.
      * @param {string} src
      * @returns {Promise<Blob>}
      */
@@ -176,14 +173,14 @@
         }
         const r = await request({ method: 'GET', url: new URL(src, location.href).href, responseType: 'blob' });
         if (r.status !== 200) throw new Error(`Could not download the image (HTTP ${r.status})`);
-        const ext = (src.match(/\.(png|webp|gif)(\?|$)/i) || [])[1];
-        const type = r.response.type && r.response.type.startsWith('image/') ? r.response.type
-            : (ext ? 'image/' + ext.toLowerCase() : 'image/jpeg');
+        const ext = ((src.match(/\.(png|webp|gif|mp4|webm)(\?|#|$)/i) || [])[1] || '').toLowerCase();
+        const type = r.response.type && /^(image|video)\//.test(r.response.type) ? r.response.type
+            : ext === 'mp4' || ext === 'webm' ? 'video/' + ext : (ext ? 'image/' + ext : 'image/jpeg');
         return new Blob([r.response], { type });
     }
 
     /**
-     * Sends the image through submit > poll status > download result.
+     * Sends the image to the ImageTools API: submit > poll status > download result.
      * @param {string} key
      * @param {Blob} image
      * @returns {Promise<Blob>} transparent PNG (animated WebP for animated images)
@@ -256,30 +253,36 @@
     }
 
     /**
-     * First <img> at or inside `root`, searching at most `maxDepth` levels down (shallowest first).
+     * First <img> or <video> at or inside `root`, searching at most `maxDepth` levels down (shallowest first).
      * @param {Element} root
      * @param {number} maxDepth
-     * @returns {HTMLImageElement|null}
+     * @returns {HTMLImageElement|HTMLVideoElement|null}
      */
     function findImage(root, maxDepth) {
         let level = [root];
         for (let depth = 0; depth <= maxDepth && level.length; depth++) {
-            const img = level.find(el => el.tagName === 'IMG' && (el.currentSrc || el.src));
+            const img = level.find(el => (el.tagName === 'IMG' || el.tagName === 'VIDEO') && (el.currentSrc || el.src));
             if (img) return img;
             level = level.flatMap(el => [...el.children]);
         }
         return null;
     }
 
-    /** @returns {string|null} the image that was right-clicked, if any */
+    /** @returns {string|null} the image or video that was right-clicked, if any */
     function clickedImageSrc() {
         const target = document.querySelector(`[${CONTEXT_TARGET_ATTR}]`);
         const img = target && findImage(target, MAX_IMAGE_DEPTH);
         return img ? (img.currentSrc || img.src) : null;
     }
 
-    /** @returns {string|null} */
+    /** @returns {string|null} a playing video behind the chat (e.g. an intro video), else the background image */
     function chatBackgroundSrc() {
+        const area = innerWidth * innerHeight;
+        const video = [...document.querySelectorAll('video')].find(v => {
+            const r = v.getBoundingClientRect();
+            return (v.currentSrc || v.src) && r.width * r.height >= area * 0.4 && getComputedStyle(v).visibility !== 'hidden';
+        });
+        if (video) return video.currentSrc || video.src;
         // The sharp background layer (the bg-cover one is a blurred copy behind it)
         const layer = [...document.querySelectorAll('div.bg-no-repeat, div.bg-cover')]
             .sort((a, b) => b.classList.contains('bg-no-repeat') - a.classList.contains('bg-no-repeat'))
@@ -289,15 +292,23 @@
 
     async function run() {
         if (!location.pathname.startsWith('/tavern/chat/')) return notify('Open a chat to set its character image.');
-        // The right-clicked image (or one up to 3 levels inside the clicked element), else the chat background
+        // The right-clicked image or video (or one up to 3 levels inside the clicked element), else the chat background
         const src = clickedImageSrc() || chatBackgroundSrc();
         if (!src) return notify('No image found to remove the background from.');
 
-        const key = getApiKey();
-        if (!key) return notify('No API key entered.');
-
-        notify('Uploading image…', true);
-        const png = await removeBackground(key, await loadImage(src));
+        notify('Loading image…', true);
+        const image = await loadImage(src);
+        let png;
+        try {
+            png = await localRemoveBackground(image, text => notify(text, true));
+        } catch (e) {
+            // The ImageTools API, only if a key was saved before (no prompt)
+            const key = GM_getValue(KEY_NAME, '') || requestSharedApiKey();
+            if (!key) throw e;
+            console.warn('[Remove background] Local cut-out failed, using the ImageTools API:', e);
+            notify('Uploading image…', true);
+            png = await removeBackground(key, image);
+        }
         const dataUrl = await toDataUrl(png);
         if (giveToCustomizer(dataUrl)) {
             notify('Character image set. Open Customize Chat and press Save to keep it.');

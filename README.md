@@ -15,7 +15,7 @@ Yodayo Chat Customizer is a userscript that allows you to fully customize the ap
 - **Improved Database Operations**: Batch operations and optimized data persistence
 - **Modern UI**: Clean, intuitive interface with better accessibility
 - **Group Chats**: Custom names, colors and images for every character, shown side by side; drag and resize each one
-- **Automatic Character Cut-outs**: Characters that only have a background are cut out of it with the background-removal API
+- **Automatic Character Cut-outs**: Characters that only have a background are cut out of it, right in your browser (no API key)
 - Save, delete, and manage chat/character themes
 - Image viewer for all stored characters
 - Settings persist via local database
@@ -28,8 +28,7 @@ Highlights only; every version is listed in the [changelog](CHANGELOG.md).
 - **Detection**: Group chats are recognised automatically from the character avatars next to the chat title
 - **Per-Character Settings**: A separate window with a **Common** tab and one tab per character (name, image, name and chat colors, size)
 - **Side-by-Side Images**: All characters are shown next to each other in a wider character area; drag them anywhere, positions are remembered
-- **Cut-outs**: Background-only characters are cut out of their backgrounds in parallel, once per chat
-- **One API Key**: The Customizer and the right-click **Remove background** script share the ImageTools key
+- **Cut-outs**: Background-only characters are cut out of their backgrounds, once per chat
 
 ### Performance Enhancements
 - **Optimized CSS Operations**: Implemented dynamic stylesheet injection for better performance
@@ -87,7 +86,7 @@ Highlights only; every version is listed in the [changelog](CHANGELOG.md).
    - **Performance Optimized**: Smooth operation with optimized CSS injection and caching
 
 4. **Chat Name** sets the name shown at the top of the chat; it is separate from the character's name and is always saved for the current chat only.
-5. **New chats**: if a character has no full-body image, only a background showing them, the first visit to a new chat cuts the character out of the background (same as **Remove background**), saves it as the character's image, and gives the chat a random background from the collection. This needs the ImageTools API key.
+5. **New chats**: if a character has no full-body image, only a background showing them, the first visit to a new chat cuts the character out of the background (same as **Remove background**), saves it as the character's image, and gives the chat a random background from the collection.
 6. You must click **Save** to store your changes in the database. If you don't press save, your changes will not persist the next time you open the chat.
 7. **Delete** will remove the Chat ID from the database (removing the settings you saved for the current chat only).
 8. **Delete All** will remove the character from the database, which will remove the saved theme for all chats of that character.
@@ -97,7 +96,7 @@ Highlights only; every version is listed in the [changelog](CHANGELOG.md).
 ### Group Chats
 Group chats (two or more character avatars next to the chat title) are detected automatically, and the character list (names and images) is read from the site's own chat data, so characters who haven't spoken yet are included too.
 
-- Every character's full-body image is shown side by side, slightly overlapping, with the main character in front. Characters without one (only a background) are cut out of their background with the background-removal API (the same ImageTools key as the right-click **Remove background** script: the two scripts share it, so it is only entered once), all at the same time; the cut-out is saved for that chat so it is only made once.
+- Every character's full-body image is shown side by side, slightly overlapping, with the main character in front. Characters without one (only a background) are cut out of their background in the browser, one after another; the cut-out is saved for that chat so it is only made once.
 - Drag a character's image to move it; its position is remembered for this chat as soon as you let go. Double-click an image to put it back in place.
 - Each character's tab has a **Size** slider (30% to 250%) to make that character bigger or smaller in this chat, and **Bring forward** / **Send backward** buttons to change which character is in front (saved for the chat).
 - Without a custom background, the chat uses the background of a character that also has a full-body image (a background-only character's background usually shows that character).
@@ -111,11 +110,17 @@ Small companion userscripts that add commands to the browser's right-click menu 
 
 | Script | What it does | Install URL |
 |---|---|---|
-| Remove background | Cuts the character out of the right-clicked image (or the chat background) and uses it as the character image | `https://github.com/pervertir/Yodayo-Chat-Customizer/raw/refs/heads/main/context-menu/remove-background.user.js` |
+| Remove background | Cuts the character out of the right-clicked image or video (or the chat background) and uses it as the character image | `https://github.com/pervertir/Yodayo-Chat-Customizer/raw/refs/heads/main/context-menu/remove-background.user.js` |
 | Open character in new tab | Opens the character image (yours or the site's) in a new tab | `https://github.com/pervertir/Yodayo-Chat-Customizer/raw/refs/heads/main/context-menu/open-character.user.js` |
 | Open background in new tab | Opens the chat background (yours or the site's) in a new tab | `https://github.com/pervertir/Yodayo-Chat-Customizer/raw/refs/heads/main/context-menu/open-background.user.js` |
 
-Background removal uses the [ImageTools](https://imagetools.top) API. You're asked for your API key the first time it's needed; it is kept in Tampermonkey's storage (never in the code) and shared between the Customizer and the Remove background script, so you only enter it once. If the key is rejected, both forget it and you're asked again.
+### Background Removal
+Cut-outs are made in your browser by an anime character segmentation model ([skytnt/anime-seg](https://huggingface.co/skytnt/anime-seg), ISNet, Apache-2.0) converted to TensorFlow.js, so no API key or upload is needed.
+
+- The model (about 84 MB) is downloaded from this repository the first time it's needed and then kept in the browser's IndexedDB, so later cut-outs start right away.
+- It runs on the GPU with WebGPU, or WebGL where WebGPU isn't available. Yodayo's security policy blocks WebAssembly, which is why ONNX-based libraries can't be used there.
+- Still images give a transparent PNG at the original size. Animated GIFs, animated WebPs, APNGs and videos (MP4, WebM, such as an intro video playing behind the chat) are cut out frame by frame into a transparent animated WebP: up to 240 frames, videos sampled at 15 frames per second for up to 16 seconds, at most 1024 px on the longer side.
+- If the browser can't run it (no WebGPU or WebGL) and you saved an [ImageTools](https://imagetools.top) API key before, that API is used instead. The key stays in Tampermonkey's storage and is shared between the Customizer and the Remove background script.
 
 ### Image Viewer
 This feature allows you to see all characters stored in your database with an improved interface.

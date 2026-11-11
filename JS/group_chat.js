@@ -12,8 +12,8 @@
 // the rest of each image's placement (size, rotation, opacity, flips; CHARACTER_ADJUST_FIELDS) is also
 // kept for this chat only, on Save.
 //
-// Many characters have no full-body image, only a background showing them. For those the background
-// is sent to the background-removal API (all characters at once) and the cut-out is used instead.
+// Many characters have no full-body image, only a background showing them. For those the character
+// is cut out of the background in the browser (removeImageBackground) and the cut-out is used instead.
 // It is saved on the chat record ("character_cutout@<character id>") so it is only made once.
 
 /**
@@ -234,7 +234,7 @@ async function loadGroupCustomizedUI() {
 
 /**
  * For characters with only a background (no full-body or custom image), cuts the character out of
- * the background with the background-removal API, all in parallel, and saves the results for this chat.
+ * the background (in the browser, one after another on the GPU), and saves the results for this chat.
  * @returns {Promise<void>}
  */
 async function makeGroupCharacterCutouts() {
@@ -246,11 +246,6 @@ async function makeGroupCharacterCutouts() {
             !settings[NO_AUTO_CUTOUT_FIELD] && !groupCutoutsInProgress.has(c.uuid);
     });
     if (!needed.length) return;
-    // Ask for the API key once here, not once per character
-    if (!getBackgroundRemovalApiKey()) {
-        yccLog.warn('No background-removal API key: characters without a full-body image are not shown.');
-        return;
-    }
     showInjectionNotification(notification_resource_name, null,
         `Cutting ${needed.map(c => c.nickname).join(', ')} out of their backgrounds…`);
     needed.forEach(c => groupCutoutsInProgress.add(c.uuid));

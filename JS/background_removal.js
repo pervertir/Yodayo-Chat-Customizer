@@ -1,9 +1,11 @@
 // background removal
 //
-// Cuts the character out of the current chat background with the ImageTools
-// background-removal API (submit > poll status > download a transparent PNG, or an animated WebP for animated images).
-// The API key is never stored in the repo: it is asked for on first use and kept
-// in Tampermonkey storage. A rejected key (401) is cleared so the next run asks again.
+// Cuts the character out of the current chat background. This runs in the browser with the anime
+// segmentation model in local_background_removal.js (a transparent PNG, or an animated WebP for
+// animated images and videos). If that fails and an ImageTools API key was saved before, the
+// ImageTools background-removal API is used instead (submit > poll status > download).
+// The API key is never stored in the repo: it is kept in Tampermonkey storage, and only asked for
+// when the local cut-out can't run. A rejected key (401) is cleared so the next run asks again.
 //
 // Tampermonkey keeps each script's storage separate, so the Customizer and the right-click
 // "Remove background" script share the ImageTools key through page events: a script without a key
@@ -103,10 +105,25 @@ async function bgRemovalApi(key, opts, onProgress) {
 }
 
 /**
- * URL of the chat background currently shown (the customizer's or the site's).
+ * A video playing behind the chat (e.g. a character's intro video), if one covers a good part of the page.
+ * @returns {string|null}
+ */
+function getPlayingBackgroundVideoSrc() {
+    const area = innerWidth * innerHeight;
+    const video = [...document.querySelectorAll('video')].find(v => {
+        const r = v.getBoundingClientRect();
+        return (v.currentSrc || v.src) && r.width * r.height >= area * 0.4 && getComputedStyle(v).visibility !== 'hidden';
+    });
+    return video ? (video.currentSrc || video.src) : null;
+}
+
+/**
+ * URL of the chat background currently shown (a playing video, else the customizer's or the site's image).
  * @returns {string|null}
  */
 function getCurrentBackgroundSrc() {
+    const video = getPlayingBackgroundVideoSrc();
+    if (video) return video;
     const urlOf = (el) => {
         const bg = el.style.backgroundImage || getComputedStyle(el).backgroundImage;
         const m = bg && bg.match(/url\(\s*(['"]?)(.*?)\1\s*\)/);
@@ -120,7 +137,7 @@ function getCurrentBackgroundSrc() {
 }
 
 /**
- * Loads an image URL or data: URL as a Blob with an image/* type (the API rejects anything else).
+ * Loads an image or video URL, blob: URL or data: URL as a Blob with an image/* or video/* type.
  * @param {string} src
  * @returns {Promise<Blob>}
  */
@@ -136,30 +153,47 @@ async function loadImageBlob(src) {
             : new TextEncoder().encode(decodeURIComponent(data));
         return new Blob([bytes], { type: type.startsWith('image/') ? type : 'image/png' });
     }
-    const r = await bgRemovalRequest({ method: 'GET', url: new URL(src, location.href).href, responseType: 'blob', timeout: 30000 });
+    const r = await bgRemovalRequest({ method: 'GET', url: new URL(src, location.href).href, responseType: 'blob', timeout: 60000 });
     if (r.status !== 200) throw new Error(`Could not download the background (HTTP ${r.status})`);
-    const ext = (src.match(/\.(png|webp|gif)(\?|$)/i) || [])[1];
-    const type = r.response.type && r.response.type.startsWith('image/') ? r.response.type
-        : (ext ? 'image/' + ext.toLowerCase() : 'image/jpeg');
+    const ext = ((src.match(/\.(png|webp|gif|mp4|webm)(\?|#|$)/i) || [])[1] || '').toLowerCase();
+    const type = r.response.type && /^(image|video)\//.test(r.response.type) ? r.response.type
+        : ext === 'mp4' || ext === 'webm' ? 'video/' + ext : (ext ? 'image/' + ext : 'image/jpeg');
     return new Blob([r.response], { type });
 }
 
 /**
- * Removes the background of an image.
+ * Removes the background of an image or video: in the browser, or with the ImageTools API when the
+ * browser can't do it and an API key was saved before.
+ * @param {Blob} image
+ * @param {(text: string) => void} [onProgress]
+ * @returns {Promise<Blob>} transparent PNG (animated WebP for animated images and videos) at the original size
+ */
+async function removeImageBackground(image, onProgress = () => {}) {
+    yccLog.info(`Background removal started (${image.type}, ${image.size} bytes)`);
+    try {
+        return await localRemoveBackground(image, onProgress);
+    } catch (e) {
+        const key = GM_getValue(BG_REMOVAL_KEY_NAME, '') || requestSharedApiKey();
+        if (!key) throw e;
+        yccLog.warn('Local background removal failed, using the ImageTools API:', e);
+        return removeImageBackgroundWithApi(image, onProgress, key);
+    }
+}
+
+/**
+ * Removes the background of an image with the ImageTools API.
  * @param {Blob} image
  * @param {(text: string) => void} [onProgress]
  * @returns {Promise<Blob>} transparent PNG (animated WebP for animated images) at the original size
  */
-async function removeImageBackground(image, onProgress = () => {}) {
+async function removeImageBackgroundWithApi(image, onProgress = () => {}, key = getBackgroundRemovalApiKey()) {
     if (image.size > BG_REMOVAL_MAX_BYTES) throw new Error('Image is over the 10 MB limit.');
-    const key = getBackgroundRemovalApiKey();
     if (!key) throw new Error('No API key entered.');
 
     const ext = (image.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
     const form = new FormData();
     form.append('file', image, `background.${ext}`);
 
-    yccLog.info(`Background removal started (${image.type}, ${image.size} bytes)`);
     onProgress('Uploading…');
     const submit = await bgRemovalApi(key, { method: 'POST', url: `${BG_REMOVAL_API}/process`, data: form, responseType: 'json' }, onProgress);
     if (submit.status !== 200) throw new Error('Submit failed: ' + bgRemovalErrorDetail(submit));
@@ -218,7 +252,6 @@ async function setUpNewChat(characterId) {
 
     let backgroundUrl = null;
     if (!hasImage) {
-        if (!getBackgroundRemovalApiKey()) return;
         showInjectionNotification(notification_resource_name, null, `Cutting ${character.nickname} out of the background…`);
         // The random background is picked while the cut-out is made
         backgroundUrl = pickRandomCollectionBackground().catch(() => null);

@@ -14,6 +14,7 @@ Versions are the `@version` of `MoescapeCustomUI.user.js`; the right-click scrip
 
 ### Changed
 - **Background removal runs in your browser.** Cut-outs (Remove background, new chats and group chats) are made by an anime character segmentation model on your GPU, so no ImageTools API key is needed. The model (about 84 MB) is downloaded once and kept in the browser. If it can't run and an ImageTools key was saved before, the API is still used.
+- The Automatic Backups section of Customize Chat no longer shows the long note about Tampermonkey storage and site data; it only shows when you last exported JSON.
 
 ### Added
 - Background removal of animated images and videos: animated GIFs, WebPs and APNGs and MP4/WebM videos (such as an intro video playing behind the chat) are cut out frame by frame into a transparent animated WebP.

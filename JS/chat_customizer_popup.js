@@ -1332,11 +1332,7 @@ function refreshBackupInfo() {
         return;
     }
     const lastExport = getLastFileExport();
-    info.textContent = `Settings are backed up to Tampermonkey storage (${mirrorGetAllRecords().length} records) ` +
-        `and restored automatically if site data is cleared. Images are kept in the browser's site data ` +
-        `only (snapshots below bring them back too), so they are lost if site data is cleared: export JSON for a full backup. ` +
-        `Last JSON export: ` +
-        (lastExport ? new Date(lastExport).toLocaleString() : 'never') + '.';
+    info.textContent = 'Last JSON export: ' + (lastExport ? new Date(lastExport).toLocaleString() : 'never') + '.';
 
     refreshStorageUsage();
 

@@ -11,7 +11,8 @@
 // Animated images (GIF, animated WebP, APNG) and videos are cut out frame by frame and returned as a
 // transparent animated WebP.
 //
-// Needs (loaded with @require before this file): tf.min.js and tf-backend-webgpu.min.js.
+// Needs (loaded with @require before this file): tf.es2017.min.js and tf-backend-webgpu.es2017.min.js
+// (the es2017 builds: the older builds use eval, which the site's policy blocks).
 // Uses GM_xmlhttpRequest when the script has it (it ignores CORS), else fetch().
 
 const LOCAL_BG_MODEL_URL = 'https://raw.githubusercontent.com/pervertir/Yodayo-Chat-Customizer/main/models/anime-seg/';

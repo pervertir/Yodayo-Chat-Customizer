@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Yodayo: Remove background
 // @namespace    MOESCAPE
-// @version      2.0.0
+// @version      2.0.1
 // @description  Right-click an image, video (or the chat) > Tampermonkey > Remove background: shows the cut-out as the character image. Runs in the browser, no API key needed.
 // @author       Pervertir
 // @match        https://yodayo.com/*
@@ -15,9 +15,10 @@
 // @grant        GM_deleteValue
 // @connect      imagetools.top
 // @connect      *
-// TensorFlow.js runs the cut-out model on the GPU (the site blocks WebAssembly, so onnxruntime can't be used)
-// @require      https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js
-// @require      https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-webgpu@4.22.0/dist/tf-backend-webgpu.min.js
+// TensorFlow.js runs the cut-out model on the GPU (the site blocks WebAssembly, so onnxruntime can't be used).
+// Its es2017 build: the older build's regenerator runtime falls back to eval, which the site's policy blocks.
+// @require      https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.es2017.min.js
+// @require      https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-webgpu@4.22.0/dist/tf-backend-webgpu.es2017.min.js
 // @require      https://github.com/pervertir/Yodayo-Chat-Customizer/raw/refs/heads/main/JS/local_background_removal.js
 // @updateURL    https://github.com/pervertir/Yodayo-Chat-Customizer/raw/refs/heads/main/context-menu/remove-background.user.js
 // @downloadURL  https://github.com/pervertir/Yodayo-Chat-Customizer/raw/refs/heads/main/context-menu/remove-background.user.js

@@ -9,6 +9,9 @@ Versions are the `@version` of `MoescapeCustomUI.user.js`; the right-click scrip
 
 ## [Unreleased]
 
+### Fixed
+- The Customizer and Remove background (right-click script 2.0.1) stopped with an `EvalError` on Yodayo after 1.19.0: TensorFlow.js is now loaded from its es2017 build, which doesn't need eval.
+
 ### Changed
 - **Background removal runs in your browser.** Cut-outs (Remove background, new chats and group chats) are made by an anime character segmentation model on your GPU, so no ImageTools API key is needed. The model (about 84 MB) is downloaded once and kept in the browser. If it can't run and an ImageTools key was saved before, the API is still used.
 

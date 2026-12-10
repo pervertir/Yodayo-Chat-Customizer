@@ -175,6 +175,7 @@
                 // Place your script's main logic here
                 yccLog.info('Chat opened:', chatId);
                 waitForElement(char_id_selector, onLoad);
+                startChatFollow();
 
             }
         } else if (!isTargetUrl() && scriptLoaded) {
@@ -183,6 +184,7 @@
             loadedChatId = null;
             menuItemsAdded = false; // Reset menu items flag so they are re-added on next chat
             if (observer) { observer.disconnect(); observer = null; }
+            stopChatFollow();
             resetGroupChatState();
             hideElementsById(chat_customizer_html_element_id, db_explorer_html_element_id);
         }

@@ -10,6 +10,7 @@ Versions are the `@version` of `MoescapeCustomUI.user.js`; the right-click scrip
 ## [Unreleased]
 
 ### Fixed
+- The chat follows the character's reply to its end again. The site's own auto-scroll stopped as soon as a reply grew taller than the window; now the chat stays at the bottom while a reply streams in, unless you scroll up to read earlier messages (scroll back down to resume).
 - The Customizer and Remove background (right-click script 2.0.1) stopped with an `EvalError` on Yodayo after 1.19.0: TensorFlow.js is now loaded from its es2017 build, which doesn't need eval.
 
 ### Changed
